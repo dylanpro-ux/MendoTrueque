@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MendoTrueque | Oficial</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --p: #7c3aed; --bg: #f8fafc; --border: #e2e8f0; }
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Plus Jakarta Sans', sans-serif; }
+        body { background: var(--bg); color: #0f172a; padding-bottom: 100px; }
+        
+        header { background: white; padding: 15px 5%; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); position: sticky; top:0; z-index: 100; }
+        .logo { font-weight: 800; color: var(--p); font-size: 1.4rem; }
+        
+        .container { max-width: 1000px; margin: 20px auto; padding: 0 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+        
+        .card { background: white; border-radius: 20px; overflow: hidden; border: 1px solid var(--border); box-shadow: 0 4px 6px rgba(0,0,0,0.05); transition: 0.3s; }
+        .card img { width: 100%; height: 220px; object-fit: cover; background: #eee; }
+        .card-body { padding: 15px; }
+        .card-price { color: var(--p); font-weight: 800; font-size: 1.2rem; }
+        .card-title { font-weight: 600; margin: 5px 0; }
+        .card-loc { font-size: 0.85rem; color: #64748b; margin-bottom: 10px; }
+        
+        .btn-wa { display: block; background: #25d366; color: white; text-align: center; padding: 12px; border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 0.9rem; }
+        .btn-main { width: 100%; padding: 14px; background: var(--p); color: white; border: none; border-radius: 12px; font-weight: 700; cursor: pointer; }
+        .fab { position: fixed; bottom: 30px; right: 30px; background: var(--p); color: white; width: 65px; height: 65px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; border: none; box-shadow: 0 10px 20px rgba(124, 58, 237, 0.4); cursor: pointer; z-index: 500; }
+
+        .modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+        .modal-content { background: white; padding: 30px; border-radius: 28px; width: 100%; max-width: 420px; }
+        input, select { width: 100%; padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 1rem; outline: none; background: #f9fafb; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo"><i class="fa-solid fa-mountain-sun"></i> MendoTrueque</div>
+        <div id="userInfo" style="font-weight: 700; color: #64748b;"></div>
+    </header>
+
+    <div class="container">
+        <div id="marketGrid" class="grid"></div>
+    </div>
+
+    <button class="fab" onclick="document.getElementById('modalAdd').style.display='flex'"><i class="fa-solid fa-plus"></i></button>
+
+    <div id="modalAuth" class="modal" style="display: flex;">
+        <div class="modal-content">
+            <h2 style="margin-bottom: 10px;">¡Hola!</h2>
+            <p style="margin-bottom: 20px; color: #64748b;">Completá para empezar a canjear.</p>
+            <input type="text" id="regName" placeholder="Tu Nombre">
+            <input type="number" id="regPhone" placeholder="WhatsApp (Ej: 2615556677)">
+            <select id="regLoc">
+                <option value="" disabled selected>Tu zona</option>
+                <option>Capital</option><option>Godoy Cruz</option><option>Guaymallén</option>
+                <option>Maipú</option><option>Las Heras</option><option>Luján de Cuyo</option>
+            </select>
+            <button class="btn-main" onclick="App.register()">ENTRAR</button>
+        </div>
+    </div>
+
+    <div id="modalAdd" class="modal">
+        <div class="modal-content">
+            <h3 style="margin-bottom: 15px;">¿Qué ofrecés?</h3>
+            <input type="text" id="pTitle" placeholder="Título del producto">
+            <input type="number" id="pPrice" placeholder="Valor ref. en MendoCoins">
+            <input type="file" id="pFile" accept="image/*">
+            <button class="btn-main" id="btnUpload" onclick="App.publish()">PUBLICAR</button>
+            <button onclick="document.getElementById('modalAdd').style.display='none'" style="width:100%; background:none; border:none; margin-top:10px; color:#94a3b8; cursor:pointer;">Cerrar</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // CONFIGURACIÓN REAL INTEGRADA
+        const firebaseConfig = {
+            apiKey: "AIzaSyDYy0xznUMPkWwlguHxKEi4iJklSrYxkP4",
+            authDomain: "mendotrueque.firebaseapp.com",
+            projectId: "mendotrueque",
+            storageBucket: "mendotrueque.firebasestorage.app",
+            messagingSenderId: "100593238120",
+            appId: "1:100593238120:web:f59158bd03249adb083bdd"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        window.App = {
+            user: JSON.parse(localStorage.getItem('mt_user')),
+
+            init() {
+                if (this.user) {
+                    document.getElementById('modalAuth').style.display = 'none';
+                    document.getElementById('userInfo').innerText = `Hola, ${this.user.name}`;
+                    this.listen();
+                }
+            },
+
+            register() {
+                const name = document.getElementById('regName').value;
+                const phone = document.getElementById('regPhone').value;
+                const loc = document.getElementById('regLoc').value;
+                if (!name || !phone || !loc) return alert("Completá todos los campos.");
+                
+                this.user = { name, phone: "549" + phone, loc };
+                localStorage.setItem('mt_user', JSON.stringify(this.user));
+                location.reload();
+            },
+
+            listen() {
+                const q = query(collection(db, "trueques"), orderBy("createdAt", "desc"));
+                onSnapshot(q, (snaps) => {
+                    const grid = document.getElementById('marketGrid');
+                    grid.innerHTML = snaps.docs.map(doc => {
+                        const d = doc.data();
+                        return `
+                        <div class="card">
+                            <img src="${d.img}">
+                            <div class="card-body">
+                                <div class="card-price">${d.price} MC</div>
+                                <div class="card-title">${d.title}</div>
+                                <div class="card-loc"><i class="fa-solid fa-location-dot"></i> ${d.loc} • por ${d.user}</div>
+                                <a href="https://wa.me/${d.wa}?text=Hola! Me interesa tu ${d.title} en MendoTrueque" target="_blank" class="btn-wa">
+                                    <i class="fa-brands fa-whatsapp"></i> CONTACTAR
+                                </a>
+                            </div>
+                        </div>`;
+                    }).join('');
+                });
+            },
+
+            async publish() {
+                const t = document.getElementById('pTitle').value;
+                const p = document.getElementById('pPrice').value;
+                const f = document.getElementById('pFile').files[0];
+                const btn = document.getElementById('btnUpload');
+
+                if (!t || !p || !f) return alert("Faltan datos");
+
+                btn.innerText = "Subiendo...";
+                btn.disabled = true;
+
+                const reader = new FileReader();
+                reader.readAsDataURL(f);
+                reader.onload = async () => {
+                    try {
+                        await addDoc(collection(db, "trueques"), {
+                            title: t, price: p, img: reader.result,
+                            user: this.user.name, wa: this.user.phone, loc: this.user.loc,
+                            createdAt: new Date()
+                        });
+                        document.getElementById('modalAdd').style.display = 'none';
+                        alert("¡Publicado!");
+                    } catch (e) {
+                        alert("Error al publicar. Revisá las Reglas en Firebase.");
+                    } finally {
+                        btn.innerText = "PUBLICAR";
+                        btn.disabled = false;
+                    }
+                };
+            }
+        };
+        App.init();
+    </script>
+</body>
+</html>
